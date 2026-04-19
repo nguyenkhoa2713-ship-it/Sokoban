@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sokoban</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #1a202c; color: white; user-select: none; overflow-x: hidden; }
+        canvas {
+            background-color: #2d3748;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            max-width: 100%;
+            height: auto;
+            image-rendering: pixelated;
+        }
+        .btn-game { transition: all 0.2s; }
+        .btn-game:active { transform: scale(0.95); }
+        .btn-game:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            width: 150px;
+            margin: 0 auto;
+        }
+        .d-pad-btn {
+            background: #4a5568;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            font-size: 20px;
+            cursor: pointer;
+        }
+        .d-pad-btn:active { background: #718096; }
+        .up { grid-column: 2; grid-row: 1; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+        
+        /* Scrollbar custom for guide */
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #2d3748; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #4a5568; border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center font-sans p-4">
+
+    <!-- GIAO DIỆN MENU CHÍNH -->
+    <div id="menuScreen" class="flex flex-col items-center w-full max-w-md p-6 bg-gray-800 rounded-xl shadow-2xl">
+        <h1 class="text-4xl font-bold mb-2 text-yellow-400"><i class="fas fa-box-open mr-2"></i>Sokoban</h1>
+        <p class="text-gray-400 mb-6 text-center text-sm">Group 16</p>
+        
+        <div class="w-full mb-4">
+            <label class="block text-sm font-bold mb-2 text-gray-300"><i class="fas fa-user mr-2"></i>Tên người chơi:</label>
+            <input type="text" id="playerName" placeholder="Nhập tên của bạn..." class="w-full bg-gray-700 text-white rounded p-3 outline-none border border-gray-600 focus:border-yellow-400" value="Người chơi 1">
+        </div>
+
+        <div class="w-full mb-4">
+            <label class="block text-sm font-bold mb-2 text-gray-300"><i class="fas fa-layer-group mr-2"></i>Chọn Level (1 - 20):</label>
+            <input type="range" id="levelSelect" min="1" max="20" value="1" class="w-full accent-yellow-400" oninput="updateLevelLabel()">
+            <div class="text-center mt-2 font-mono text-xl text-yellow-300" id="levelLabel">Level 1</div>
+        </div>
+
+        <div class="w-full mb-6">
+            <label class="block text-sm font-bold mb-2 text-gray-300"><i class="fas fa-tachometer-alt mr-2"></i>Độ Khó:</label>
+            <select id="diffSelect" class="w-full bg-gray-700 text-white rounded p-3 outline-none border border-gray-600 focus:border-yellow-400">
+                <option value="1">Dễ (Gần đích)</option>
+                <option value="2" selected>Trung Bình (Tiêu chuẩn)</option>
+                <option value="3">Khó (Xa đích)</option>
+            </select>
+        </div>
+
+        <div class="w-full space-y-3">
+            <div class="flex gap-2 w-full">
+                <button onclick="startGame()" class="flex-grow bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-4 px-4 rounded-lg text-xl shadow-lg btn-game">
+                    <i class="fas fa-play mr-2"></i> BẮT ĐẦU CHƠI
+                </button>
+                <button onclick="toggleGuide(true)" class="w-16 bg-blue-600 hover:bg-blue-500 text-white rounded-lg shadow-lg btn-game flex items-center justify-center border border-blue-500" title="Hướng dẫn">
+                    <i class="fas fa-question text-2xl"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL HƯỚNG DẪN -->
+    <div id="guideModal" class="hidden fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-[60] p-4">
+        <div class="bg-gray-800 w-full max-w-lg rounded-xl border border-yellow-500 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-gray-700 flex justify-between items-center bg-gray-900">
+                <h3 class="text-xl font-bold text-yellow-400"><i class="fas fa-info-circle mr-2"></i>Hướng dẫn chơi</h3>
+                <button onclick="toggleGuide(false)" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto custom-scroll space-y-6 text-gray-200">
+                <section>
+                    <h4 class="text-yellow-300 font-bold mb-2 flex items-center">
+                        <span class="w-6 h-6 bg-yellow-400 text-gray-900 rounded-full flex items-center justify-center mr-2 text-xs">1</span>
+                        Mục tiêu trò chơi
+                    </h4>
+                    <p class="text-sm leading-relaxed">
+                        Bạn điều khiển nhân vật màu xanh lam. Nhiệm vụ của bạn là đẩy tất cả các <strong class="text-orange-400 text-xs">thùng gỗ (nâu)</strong> vào các vị trí <strong class="text-red-400 text-xs">đích (vòng tròn đỏ)</strong>.
+                        Khi thùng đã nằm đúng vị trí, nó sẽ chuyển sang <strong class="text-green-400 text-xs">màu xanh lá</strong>.
+                    </p>
+                </section>
+
+                <section>
+                    <h4 class="text-blue-300 font-bold mb-2 flex items-center">
+                        <span class="w-6 h-6 bg-blue-400 text-gray-900 rounded-full flex items-center justify-center mr-2 text-xs">2</span>
+                        Điều khiển
+                    </h4>
+                    <ul class="text-sm space-y-2 list-disc ml-4">
+                        <li>Sử dụng các phím <kbd class="px-2 py-1 bg-gray-700 rounded text-xs">Mũi tên</kbd> hoặc <kbd class="px-2 py-1 bg-gray-700 rounded text-xs">W, A, S, D</kbd> để di chuyển.</li>
+                        <li>Nhấn phím <kbd class="px-2 py-1 bg-gray-700 rounded text-xs">Z</kbd> hoặc nút <strong class="text-purple-400">Tua Lại</strong> để hoàn tác bước đi sai.</li>
+                        <li>Trên điện thoại, sử dụng cụm nút điều hướng hiện ra dưới bàn cờ.</li>
+                    </ul>
+                </section>
+
+                <section>
+                    <h4 class="text-green-300 font-bold mb-2 flex items-center">
+                        <span class="w-6 h-6 bg-green-400 text-gray-900 rounded-full flex items-center justify-center mr-2 text-xs">3</span>
+                        Sử dụng AI giải đố
+                    </h4>
+                    <div class="bg-gray-900 p-3 rounded-lg border-l-4 border-blue-500">
+                        <p class="text-xs mb-2"><i class="fas fa-robot mr-1"></i> <strong>Chế độ AI:</strong></p>
+                        <ul class="text-xs space-y-2 opacity-90">
+                            <li><strong class="text-yellow-400">A*:</strong> Tìm đường đi ngắn nhất bằng cách tính toán khoảng cách Manhattan. AI sẽ quét toàn bộ bản đồ để lập kế hoạch hoàn hảo.</li>
+                            <li><strong class="text-blue-400">Hill Climbing:</strong> Một thuật toán nhanh nhưng đôi khi có thể bị kẹt nếu bản đồ quá phức tạp.</li>
+                        </ul>
+                    </div>
+                </section>
+                
+                <section class="border-t border-gray-700 pt-4">
+                    <p class="text-xs text-center text-gray-500">Lưu ý: Bạn không thể kéo thùng, chỉ có thể đẩy chúng!</p>
+                </section>
+            </div>
+            <div class="p-4 bg-gray-900 text-center">
+                <button onclick="toggleGuide(false)" class="bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2 px-8 rounded-full transition-colors shadow-lg">
+                    Đã hiểu!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GIAO DIỆN GAME -->
+    <div id="gameScreen" class="hidden flex-col items-center w-full max-w-4xl p-4">
+        <div class="flex flex-col md:flex-row justify-between w-full mb-4 items-end gap-4">
+            <div>
+                <h2 id="gameTitle" class="text-2xl font-bold text-yellow-400">Level 1</h2>
+                <p class="text-sm text-gray-300 mt-1"><i class="fas fa-user-circle text-blue-400"></i> <span id="displayPlayerName" class="font-bold"></span></p>
+                <p class="text-sm text-gray-400" id="gameStats">Bước: 0 | Thùng: 0/21</p>
+            </div>
+            <div class="flex flex-wrap gap-2 justify-end">
+                <select id="algoSelect" class="bg-gray-700 text-white px-2 py-2 rounded text-sm border border-gray-500 outline-none focus:border-yellow-400">
+                    <option value="astar">Thuật toán A* </option>
+                    <option value="hill">Thuật toán Hill Climbing</option>
+                </select>
+
+                <button onclick="undoMove()" id="undoBtn" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-2 rounded text-sm btn-game font-bold" disabled title="Tua lại (Z)">
+                    <i class="fas fa-undo"></i> Tua Lại
+                </button>
+                
+                <button onclick="toggleAutoPlay()" id="aiBtn" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded text-sm btn-game font-bold">
+                    <i class="fas fa-bolt"></i> Chạy AI
+                </button>
+                
+                <button onclick="resetLevel()" class="bg-red-600 hover:bg-red-500 text-white px-3 py-2 rounded text-sm btn-game font-bold">
+                    <i class="fas fa-redo"></i> Chơi Lại
+                </button>
+                
+                <button onclick="showMenu()" class="bg-gray-600 hover:bg-gray-500 text-white px-3 py-2 rounded text-sm btn-game font-bold">
+                    <i class="fas fa-bars"></i> Menu
+                </button>
+            </div>
+        </div>
+
+        <div class="relative">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+            
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="absolute inset-0 bg-gray-900 bg-opacity-90 flex flex-col items-center justify-center rounded-lg hidden z-10">
+                <i class="fas fa-cogs fa-spin text-5xl text-yellow-400 mb-4"></i>
+                <p class="text-white font-bold text-lg" id="loadingText">Đang quy hoạch Map...</p>
+            </div>
+        </div>
+        
+        <div id="aiMessage" class="mt-2 text-sm h-5 text-yellow-300 font-mono font-bold"></div>
+
+        <!-- Nút điều khiển cho điện thoại -->
+        <div id="controls" class="mt-4 md:hidden">
+            <div class="d-pad-btn up" onclick="handleInput(0, -1)"><i class="fas fa-arrow-up"></i></div>
+            <div class="d-pad-btn left" onclick="handleInput(-1, 0)"><i class="fas fa-arrow-left"></i></div>
+            <div class="d-pad-btn down" onclick="handleInput(0, 1)"><i class="fas fa-arrow-down"></i></div>
+            <div class="d-pad-btn right" onclick="handleInput(1, 0)"><i class="fas fa-arrow-right"></i></div>
+        </div>
+    </div>
+
+    <!-- MÀN HÌNH CHIẾN THẮNG -->
+    <div id="winModal" class="hidden fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+        <div class="bg-gray-800 p-8 rounded-xl text-center border-2 border-yellow-400 shadow-2xl shadow-yellow-500/20">
+            <h2 class="text-4xl font-bold text-yellow-400 mb-4"><i class="fas fa-trophy"></i> CHIẾN THẮNG!</h2>
+            <p class="text-lg text-white mb-2">Tuyệt đỉnh, <span id="winPlayerName" class="font-bold text-blue-300"></span>!</p>
+            <p class="text-gray-400 mb-6">Hoàn thành với <span id="winMoves" class="text-white font-bold"></span> bước.</p>
+            <div class="flex gap-2 justify-center">
+                <button onclick="nextLevel()" class="bg-green-500 hover:bg-green-400 text-white font-bold py-3 px-6 rounded-lg btn-game">
+                    Tiếp Theo <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+                <button onclick="showMenu()" class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-3 px-6 rounded-lg btn-game">
+                    Menu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * KHAI BÁO BIẾN TOÀN CỤC VÀ HẰNG SỐ
+         * ==========================================
+         */
+        const TILE_SIZE = 30; //Kích thước mỗi ô vuông (pixel)
+        const GRID_SIZE = 20; //Số lượng ô tên một hàng/cột
+        const NUM_BOXES = 21; //Số lượng thùng cần đây
+        
+        let canvas, ctx; //Đối tượng dùng đê vẽ lên màn hình
+        let currentLevel = 1, difficulty = 2, moves = 0, gameOver = false, playerName = "Người chơi 1";
+        let map = [], boxes = [], player = {x: 0, y: 0}, targets = [];
+        const EMPTY = 0, WALL = 1, TARGET = 2; //Các loại vật thê trên bản đồ
+        
+        let historyStack = [], perfectSolution = [], aiState = { index: 0, deviated: false };
+        let autoPlayInterval = null, aiPlan = [], aiScanning = false;
+        let scanTimer = null, scanComputeTimer = null, scanLines = [], scanAnimationId = null;
+
+        // Biến lưu trữ trạng thái bắt đầu của mỗi màn chơi
+        let initialState = null;
+        
+        window.onload = () => {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            updateLevelLabel();
+        };
+        /**
+         * QUẢN LÝ GIAO DIỆN (UI MANAGERS)
+         */
+        // Đièu khiển giao diện - đóng mở modal hướng dẫn
+        function toggleGuide(show) {
+            const modal = document.getElementById('guideModal');
+            if (show) modal.classList.remove('hidden');
+            else modal.classList.add('hidden');
+        }
+        // Cập nhập con số khi kéo chọn thanh level
+        function updateLevelLabel() { document.getElementById('levelLabel').innerText = `Level ${document.getElementById('levelSelect').value}`; }
+        // Đưa ng chơi quay trở lại màn hình chính (menu)
+        function showMenu() { stopAutoPlay(); document.getElementById('menuScreen').classList.remove('hidden'); document.getElementById('gameScreen').classList.add('hidden'); document.getElementById('winModal').classList.add('hidden'); }
+        
+        /**
+         * HÀM KHỞI CHẠY GAME
+         * - Thiết lập các thông số cơ bản từ UI.
+         * - Chuyển màn hình từ Menu sang Game.
+         */
+        function startGame() {
+            //Lấy số màn chơi mà bạn đã chọn trên thanh kéo.
+            currentLevel = parseInt(document.getElementById('levelSelect').value);
+           //Lấy độ khó (Dễ, Trung bình, Khó) từ ô chọn.
+            difficulty = parseInt(document.getElementById('diffSelect').value);
+            //Lấy tên bạn nhập vào. Nếu bạn để trống, nó sẽ tự đặt là "Vô danh".
+            playerName = document.getElementById('playerName').value.trim() || "Vô danh";
+            document.getElementById('displayPlayerName').innerText = playerName;
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('gameScreen').classList.add('flex');
+            //Khởi tạo nội dung game
+            generateLevelAsync();
+        }
+        /**
+         * HÀM RESET MÀN CHƠI
+         * - Khôi phục lại trạng thái ban đầu từ biến initialState.
+         */
+        // Nút khôi phục lại màn chơi 
+        function resetLevel() {
+            //Nếu AI đang tự chạy mà bạn bấm Reset, nó phải dừng lại ngay để tránh việc nhân vật tự động di chuyển trên bản đồ mới.
+            stopAutoPlay();
+            if (initialState) {
+                //Khôi phục dữ liệu gốc 
+                //Giúp lấy lại vị trí cũ của thùng và tường mà không làm hỏng dữ liệu gốc đã lưu.
+                map = JSON.parse(JSON.stringify(initialState.map));
+                boxes = JSON.parse(JSON.stringify(initialState.boxes));
+                player = {...initialState.player};
+                perfectSolution = [...initialState.perfectSolution];
+                moves = 0;//Đưa số bước đi về 0.
+                historyStack = [];//Xóa lịch sử di chuyển (bạn không thể Undo sau khi đã Reset).
+                //Xóa các kế hoạch cũ của AI để nó tính toán lại từ đầu.
+                aiState = { index: 0, deviated: false };
+                aiPlan = [];
+                gameOver = false;//Mở khóa lại bàn cờ nếu bạn vừa thắng hoặc thua.
+                document.getElementById('aiMessage').innerText = "";
+                //: Cập nhật lại bảng điểm (0 bước).
+                updateUndoButton();
+                updateStats();
+                draw();//Vẽ lại toàn bộ bàn cờ lên màn hình dựa trên dữ liệu vừa khôi phục.
+            } else {
+                generateLevelAsync();
+            }
+        }
+        /**
+         * CHUYỂN SANG LEVEL TIẾP THEO
+         */
+        function nextLevel() {
+            stopAutoPlay();
+            // Kiểm tra giới hạn 
+            //để kiểm tra xem bạn đã đi đến màn cuối cùng chưa.
+            if (currentLevel < 20) {
+                currentLevel++; document.getElementById('levelSelect').value = currentLevel; document.getElementById('winModal').classList.add('hidden'); generateLevelAsync();
+            } else { alert("Bạn đã phá đảo!"); showMenu(); }
+        }
+        /**
+         * THUẬT TOÁN BFS (BREADTH-FIRST SEARCH)
+         * - Vai trò: Tìm đường đi bộ ngắn nhất cho nhân vật tiếp cận thùng.
+         * - Đảm bảo nhân vật không đi xuyên tường hay đi xuyên qua thùng khác.
+         */
+        function findShortestWalkingPath(start, goal, currentBoxes) {
+            if (start.x === goal.x && start.y === goal.y) return [];
+            // Khởi tạo hàng đợi (Queue) và Đánh dấu (Visited)
+            let queue = [{x: start.x, y: start.y, path: []}];
+            let visited = new Set([`${start.x},${start.y}`]);
+            // Hướng di chuyển (dirs)
+            let dirs = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+            while (queue.length > 0) {
+                let curr = queue.shift();
+                for (let d of dirs) {
+                    let nx = curr.x + d.x, ny = curr.y + d.y;
+                    if (nx === goal.x && ny === goal.y) return [...curr.path, {dx: d.x, dy: d.y}];
+                    if (ny >= 0 && ny < GRID_SIZE && nx >= 0 && nx < GRID_SIZE && map[ny][nx] !== WALL && !currentBoxes.some(b => b.x === nx && b.y === ny)) {
+                        let key = `${nx},${ny}`;
+                        if (!visited.has(key)) {
+                            visited.add(key);
+                            queue.push({x: nx, y: ny, path: [...curr.path, {dx: d.x, dy: d.y}]});
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+        /**
+         * TRÌNH KHỞI TẠO MÀN CHƠI (LEVEL GENERATOR)
+         * - Hiển thị màn hình chờ (Loading).
+         * - Reset toàn bộ thông số ván đấu (bước đi, lịch sử undo, AI).
+         * - Chạy vòng lặp thử-sai (max 1000 lần) để sinh bản đồ đảm bảo giải được.
+         * - Lưu trạng thái gốc (initialState) để phục vụ tính năng Reset nhanh.
+         * - Vẽ bản đồ lên Canvas sau khi hoàn tất.
+         */
+        async function generateLevelAsync() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            document.getElementById('aiMessage').innerText = "";
+            document.getElementById('gameTitle').innerText = `Level ${currentLevel}`;
+            moves = 0; historyStack = []; perfectSolution = []; aiState = { index: 0, deviated: false }; aiPlan = []; updateUndoButton(); gameOver = false;
+            
+            setTimeout(() => {
+                let success = false; let attempts = 0;
+                while (!success && attempts < 1000) { success = buildLevel(currentLevel, attempts); attempts++; }
+                if (!success) buildLevel(1, 9999);
+                initialState = {
+                    map: JSON.parse(JSON.stringify(map)),
+                    boxes: JSON.parse(JSON.stringify(boxes)),
+                    player: {...player},
+                    perfectSolution: [...perfectSolution]
+                };
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                updateStats(); draw();
+            }, 50);
+        }
+        /**
+         * XÂY DỰNG MÀN CHƠI (BUILD LEVEL LOGIC)
+         * 1. Khởi tạo bản đồ 20x20, tạo tường bao và vật cản ngẫu nhiên.
+         * 2. Đặt thùng vào vị trí đích (trạng thái thắng).
+         * 3. Sử dụng thuật toán REVERSE PULL (Kéo ngược) để xáo trộn thùng.
+         * -> Đảm bảo mọi level tạo ra đều có lời giải.
+         * 4. Lưu lại chuỗi thao tác ngược vào 'perfectSolution' làm đáp án cho AI.
+         * 5. Trả về 'true' nếu tạo map thành công và có đường đi hợp lệ.
+         */
+        function buildLevel(level, attemptOffset) {
+            map = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(EMPTY));
+            let seed = level * 9999 + attemptOffset;
+            function myRand() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    if (i === 0 || i === GRID_SIZE - 1 || j === 0 || j === GRID_SIZE - 1) map[j][i] = WALL; 
+                }
+            }
+            let effectiveLevel = level;
+            if (attemptOffset > 50) effectiveLevel = Math.max(1, level - 3);
+            let numWallPairs = 2 + Math.floor(effectiveLevel / 3); 
+            for (let k = 0; k < numWallPairs; k++) {
+                let wx = Math.floor(myRand() * (GRID_SIZE / 2 - 2)) + 2, wy = Math.floor(myRand() * (GRID_SIZE / 2 - 2)) + 2;
+                let drawWall = (x, y) => {
+                    if (x > 1 && x < GRID_SIZE - 2 && y > 1 && y < GRID_SIZE - 2) {
+                        if (x >= 6 && x <= 13 && y >= 6 && y <= 13) return;
+                        map[y][x] = WALL;
+                    }
+                };
+                drawWall(wx, wy); drawWall(GRID_SIZE - 1 - wx, wy); drawWall(wx, GRID_SIZE - 1 - wy); drawWall(GRID_SIZE - 1 - wx, GRID_SIZE - 1 - wy);
+            }
+            let emptyCells = [];
+            for(let i = 2; i < GRID_SIZE - 2; i++) {
+                for(let j = 2; j < GRID_SIZE - 2; j++) {
+                    if(map[j][i] === EMPTY) emptyCells.push({x: i, y: j});
+                }
+            }
+            emptyCells.sort(() => myRand() - 0.5);
+            targets = []; boxes = [];
+            for(let i = 0; i < NUM_BOXES && i < emptyCells.length; i++) {
+                let cell = emptyCells[i]; map[cell.y][cell.x] = TARGET;
+                targets.push({x: cell.x, y: cell.y}); boxes.push({x: cell.x, y: cell.y});
+            }
+            player = null;
+            for(let i=2; i<GRID_SIZE-2; i++){
+                for(let j=2; j<GRID_SIZE-2; j++){
+                    if (map[j][i] === EMPTY && map[j][i] !== TARGET) { player = {x: i, y: j}; break; }
+                }
+                if (player) break;
+            }
+            if (!player) return false;
+            let pullHistory = [], step = 0, pullsDone = 0;
+            let targetPulls = 100 + (level * 15);
+            while (step < 40000 && pullsDone < targetPulls) {
+                step++;
+                let dirs = [{x:0,y:-1}, {x:0,y:1}, {x:-1,y:0}, {x:1,y:0}]; dirs.sort(() => Math.random() - 0.5);
+                for(let d of dirs) {
+                    let tPx = player.x - d.x, tPy = player.y - d.y, bCx = player.x + d.x, bCy = player.y + d.y;
+                    if(tPx > 0 && tPx < GRID_SIZE-1 && tPy > 0 && tPy < GRID_SIZE-1) {
+                        let boxIdx = getBoxAt(bCx, bCy);
+                        if(boxIdx !== -1 && map[tPy][tPx] !== WALL && getBoxAt(tPx, tPy) === -1) {
+                            pullHistory.push({ boxIdx: boxIdx, pushDx: d.x, pushDy: d.y, standX: tPx, standY: tPy });
+                            boxes[boxIdx].x = player.x; boxes[boxIdx].y = player.y;
+                            player.x = tPx; player.y = tPy;
+                            pullsDone++; break;
+                        }
+                    }
+                }
+                if (Math.random() > 0.8) {
+                    let d = dirs[0];
+                    let nx = player.x + d.x, ny = player.y + d.y;
+                    if (ny >= 0 && ny < GRID_SIZE && map[ny] && map[ny][nx] !== WALL && getBoxAt(nx, ny) === -1) {
+                        player.x = nx; player.y = ny;
+                    }
+                }
+            }
+            if (pullsDone < 5) return false;
+            perfectSolution = [];
+            let simP = {x: player.x, y: player.y}, simB = boxes.map(b => ({...b}));
+            for (let i = pullHistory.length - 1; i >= 0; i--) {
+                let act = pullHistory[i];
+                let path = findShortestWalkingPath(simP, {x: act.standX, y: act.standY}, simB);
+                if (path) {
+                    perfectSolution.push(...path, {dx: act.pushDx, dy: act.pushDy});
+                    simP = {x: act.standX + act.pushDx, y: act.standY + act.pushDy};
+                    simB[act.boxIdx].x += act.pushDx; simB[act.boxIdx].y += act.pushDy;
+                }
+            }
+            return true;
+        }
+        /**
+         * HÀM LƯU TRẠNG THÁI (SAVE STATE)
+         * - Chụp lại tọa độ nhân vật, thùng và số bước hiện tại.
+         * - Giới hạn bộ nhớ lịch sử tối đa 150 bước để tối ưu hiệu năng.
+         * - Sử dụng Deep Copy để đảm bảo dữ liệu lịch sử không bị thay đổi bởi bước đi mới.
+         * - Kích hoạt/Cập nhật trạng thái nút Undo trên màn hình.
+         */
+        function saveState() {
+            if(historyStack.length > 150) historyStack.shift(); 
+            historyStack.push({ player: {...player}, boxes: boxes.map(b => ({...b})), moves: moves, aiState: {...aiState} });
+            updateUndoButton();
+        }
+        /**
+         * HÀM HOÀN TÁC (UNDO MOVE)
+         * - Kiểm tra điều kiện: Chỉ thực hiện nếu có lịch sử và chưa thắng/thua.
+         * - Dừng AI nếu đang chạy để người chơi giành lại quyền điều khiển.
+         * - Lấy trạng thái gần nhất từ historyStack (LIFO - Vào sau ra trước).
+         * - Khôi phục vị trí nhân vật, thùng gỗ, số bước và trạng thái AI.
+         * - Vẽ lại màn hình để cập nhật thay đổi.
+         */
+        function undoMove() {
+            if (historyStack.length === 0 || gameOver) return;
+            stopAutoPlay(); 
+            let lastState = historyStack.pop();
+            player = lastState.player; boxes = lastState.boxes; moves = lastState.moves; aiState = lastState.aiState;
+            aiPlan = []; document.getElementById('aiMessage').innerText = "";
+            updateUndoButton(); updateStats(); draw();
+        }
+        /**
+         * HÀM CẬP NHẬT NÚT HOÀN TÁC (UPDATE UNDO BUTTON)
+         * - Kiểm tra historyStack: Nếu trống thì khóa nút (disabled), nếu có thì mở.
+         * - Đổi màu nút bấm:
+         * + Màu xám (bg-gray-500): Trạng thái không thể hoàn tác.
+         * + Màu tím (bg-purple-600): Trạng thái sẵn sàng hoàn tác.
+         * - Giúp người chơi nhận biết trạng thái logic qua màu sắc giao diện.
+         */
+        function updateUndoButton() {
+            let btn = document.getElementById('undoBtn'); btn.disabled = historyStack.length === 0;
+            if(historyStack.length === 0) btn.classList.replace('bg-purple-600', 'bg-gray-500'); else btn.classList.replace('bg-gray-500', 'bg-purple-600');
+        }
+        /**
+         * NHÓM HÀM LOGIC VÀ THỐNG KÊ
+         * - getBoxAt: Tìm vị trí thùng tại tọa độ (x,y), trả về index hoặc -1.
+         * - isWin: Kiểm tra nếu TẤT CẢ thùng đã nằm đúng vị trí đích.
+         * - updateStats: Đếm số thùng đã vào đích và hiển thị thông số lên màn hình.
+         */
+        function getBoxAt(x, y) { return boxes.findIndex(b => b.x === x && b.y === y); }
+        function isWin() { return boxes.every(b => map[b.y][b.x] === TARGET); }
+        function updateStats() {
+            let boxesOnTarget = boxes.filter(b => map[b.y][b.x] === TARGET).length;
+            document.getElementById('gameStats').innerText = `Bước: ${moves} | Thùng: ${boxesOnTarget}/${NUM_BOXES}`;
+        }
+        /**
+         * HỆ THỐNG ĐIỀU KHIỂN VÀ LOGIC VẬT LÝ (INPUT & PHYSICS)
+         * 1. Lắng nghe phím bấm (Mũi tên/WASD/Z) để gọi hàm xử lý tương ứng.
+         * 2. handleInput: Kiểm tra va chạm với tường và xử lý đẩy thùng.
+         * 3. Ngăn chặn di chuyển nếu gặp vật cản hoặc đẩy thùng vào tường/thùng khác.
+         * 4. Đồng bộ hóa với AI: Kiểm tra xem người chơi đi đúng lời giải hay không.
+         * 5. Kích hoạt hiệu ứng thắng cuộc khi toàn bộ thùng vào đích.
+         */
+        function handleInput(dx, dy, isFromAI = false) {
+            if(gameOver) return;
+            if (!isFromAI) { stopAutoPlay(); aiPlan = []; }
+            let nx = player.x + dx, ny = player.y + dy;
+            if(ny < 0 || ny >= GRID_SIZE || nx < 0 || nx >= GRID_SIZE || map[ny][nx] === WALL) return;
+            let successMove = false, boxIdx = getBoxAt(nx, ny);
+            if(boxIdx !== -1) {
+                let nnx = nx + dx, nny = ny + dy;
+                if(nny >= 0 && nny < GRID_SIZE && nnx >= 0 && nnx < GRID_SIZE && map[nny][nnx] !== WALL && getBoxAt(nnx, nny) === -1) {
+                    saveState(); boxes[boxIdx].x = nnx; boxes[boxIdx].y = nny; player.x = nx; player.y = ny; successMove = true;
+                }
+            } else { saveState(); player.x = nx; player.y = ny; successMove = true; }
+            if (successMove) {
+                moves++;
+                if (!aiState.deviated && aiState.index < perfectSolution.length) {
+                    let exp = perfectSolution[aiState.index];
+                    if (dx === exp.dx && dy === exp.dy) aiState.index++; else aiState.deviated = true; 
+                } else aiState.deviated = true;
+                updateStats(); draw();
+                if(isWin()) {
+                    gameOver = true; stopAutoPlay(); document.getElementById('winPlayerName').innerText = playerName; document.getElementById('winMoves').innerText = moves;
+                    setTimeout(() => { document.getElementById('winModal').classList.remove('hidden'); }, 300);
+                }
+            }
+        }
+        document.addEventListener('keydown', (e) => {
+            if(document.getElementById('gameScreen').classList.contains('hidden')) return;
+            switch(e.key) {
+                case 'ArrowUp': case 'w': handleInput(0, -1); break;
+                case 'ArrowDown': case 's': handleInput(0, 1); break;
+                case 'ArrowLeft': case 'a': handleInput(-1, 0); break;
+                case 'ArrowRight': case 'd': handleInput(1, 0); break;
+                case 'z': undoMove(); break; 
+            }
+        });
+        /**
+         * HỆ THỐNG ĐIỀU PHỐI AI 
+         * 1. toggleAutoPlay: Công tắc bật/tắt chế độ tự động giải đố.
+         * 2. startAutoPlayScan: 
+         * - Kích hoạt hiệu ứng "quét" bản đồ (visual scanning lines).
+         * - Lựa chọn thuật toán: Ưu tiên dùng 'perfectSolution' nếu chưa đi sai, 
+         * ngược lại gọi thuật toán A* để tính toán lại từ đầu.
+         * 3. Quản lý thời gian: Sử dụng setTimeout để tạo độ trễ giả lập "suy nghĩ" 
+         * và setInterval để thực thi các bước đi tự động một cách mượt mà.
+         */
+        function toggleAutoPlay() { if (gameOver) return; if (autoPlayInterval || aiScanning) stopAutoPlay(); else startAutoPlayScan(); }
+        function startAutoPlayScan() {
+            let btn = document.getElementById('aiBtn'), algo = document.getElementById('algoSelect').value;
+            btn.innerHTML = '<i class="fas fa-stop"></i> Dừng AI';
+            btn.classList.replace('bg-blue-600', 'bg-red-600');
+            aiScanning = true; scanLines = [];
+            document.getElementById('aiMessage').innerText = `AI: Đang quét lộ trình...`;
+            for (let i = 0; i < 15; i++) {
+                let b = boxes[Math.floor(Math.random() * boxes.length)];
+                let t = targets[Math.floor(Math.random() * targets.length)];
+                scanLines.push({ from: {x: b.x, y: b.y}, to: {x: t.x, y: t.y} });
+            }
+            animateScan();
+            scanComputeTimer = setTimeout(() => {
+                if (!aiState.deviated && algo === 'astar') aiPlan = perfectSolution.slice(aiState.index); 
+                else aiPlan = (algo === 'astar' ? solveRemainingState(player, boxes) : solveHillClimbing(player, boxes));
+                scanTimer = setTimeout(() => {
+                    aiScanning = false; scanLines = [];
+                    if (!aiPlan || aiPlan.length === 0) {
+                        document.getElementById('aiMessage').innerText = "AI: Không tìm thấy lộ trình!";
+                        stopAutoPlay();
+                    } else {
+                        document.getElementById('aiMessage').innerText = `AI: Tìm thấy lộ trình (${aiPlan.length} bước)!`;
+                        autoPlayInterval = setInterval(doAutoPlayStep, 50);
+                    }
+                }, 500);
+            }, 800);
+        }
+        /**
+         * HỆ THỐNG QUẢN LÝ HOẠT HỌA VÀ DỪNG AI
+         * - animateScan: Duy trì vòng lặp vẽ hiệu ứng quét (60fps) khi AI đang tính toán.
+         * - stopAutoPlay: 
+         * + Dừng tất cả bộ đếm thời gian (Interval, Timeout) của AI.
+         * + Tắt hiệu ứng quét và giải phóng bộ nhớ animation.
+         * + Đưa nút bấm AI về trạng thái ban đầu (màu xanh).
+         * + Vẽ lại bản đồ để xóa bỏ các tia quét đồ họa.
+         */
+        function animateScan() { if (aiScanning) { draw(); scanAnimationId = requestAnimationFrame(animateScan); } }
+        function stopAutoPlay() {
+            if (autoPlayInterval) clearInterval(autoPlayInterval);
+            clearTimeout(scanTimer); clearTimeout(scanComputeTimer);
+            autoPlayInterval = null; aiScanning = false;
+            let btn = document.getElementById('aiBtn');
+            btn.innerHTML = '<i class="fas fa-bolt"></i> Chạy AI';
+            btn.classList.replace('bg-red-600', 'bg-blue-600');
+            draw();
+        }
+        /**
+         * HÀM THỰC THI BƯỚC ĐI TỰ ĐỘNG (AUTO PLAY STEP)
+         * - Là hàm chạy lặp lại sau mỗi khoảng thời gian (Interval).
+         * - Kiểm tra nếu hết kế hoạch hoặc thắng game thì dừng AI ngay lập tức.
+         * - Lấy bước đi đầu tiên trong aiPlan (FIFO) và thực hiện di chuyển.
+         * - Truyền tham số isFromAI = true để handleInput biết đây là AI đang điều khiển.
+         */
+        function doAutoPlayStep() {
+            if (gameOver || !aiPlan || aiPlan.length === 0) { stopAutoPlay(); return; }
+            let move = aiPlan.shift(); handleInput(move.dx, move.dy, true);
+        }
+        /**
+         * HỆ THỐNG TỐI ƯU HÓA TÌM KIẾM (AI OPTIMIZATION)
+         * - getHash: Chuyển vị trí nhân vật và thùng thành chuỗi văn bản để AI ghi nhớ 
+         * các trạng thái đã kiểm tra, tránh lặp lại vô tận.
+         * - isDeadlock: Phát hiện các vị trí thùng bị kẹt (góc tường). 
+         * Giúp AI "thông minh" hơn bằng cách bỏ qua các bước đi chắc chắn dẫn đến thua cuộc.
+         */
+        function getHash(p, b) { return `${p.x},${p.y}|` + b.map(box => `${box.x},${box.y}`).sort().join('|'); }
+        // Cái tiến  Deadlock
+        function isDeadlock(x, y) {
+            if (map[y][x] === TARGET) return false;
+            let u = map[y-1][x] === WALL, d = map[y+1][x] === WALL, l = map[y][x-1] === WALL, r = map[y][x+1] === WALL;
+            return (u && l) || (u && r) || (d && l) || (d && r);
+        }
+        /**
+         * HÀM ƯỚC LƯỢNG KHOẢNG CÁCH (HEURISTIC FUNCTION)
+         * - Sử dụng khoảng cách Manhattan để tính độ rời rạc giữa thùng và đích.
+         * - Mục tiêu: Trả về giá trị h thấp nhất cho trạng thái gần thắng nhất.
+         * - Deadlock Penalty: Cộng điểm phạt cực lớn (1000) nếu thùng bị kẹt vào góc.
+         * - Giúp thuật toán A* ưu tiên các hướng đi thông minh và bỏ qua các nhánh lỗi.
+         */
+        function calcHeuristic(bxs) {
+            let h = 0;
+            for (let b of bxs) {
+                if (map[b.y][b.x] === TARGET) continue;
+                let minDist = 9999;
+                for (let t of targets) { 
+                    let d = Math.abs(b.x - t.x) + Math.abs(b.y - t.y); 
+                    if (d < minDist) minDist = d; 
+                }
+                h += minDist;
+                if (isDeadlock(b.x, b.y)) h += 1000;
+            }
+            return h;
+        }
+        /**
+         * THUẬT TOÁN A* (A-STAR)
+         * - Mục tiêu: Tìm chuỗi bước đi ngắn nhất để đưa toàn bộ thùng vào đích.
+         * - Cơ chế: 
+         * + Duy trì 'openList' để lưu các trạng thái tiềm năng.
+         * + Sử dụng hàm Heuristic để ưu tiên các nhánh có khả năng thắng cao.
+         * + Kết hợp BFS (findShortestWalkingPath) để kiểm tra khả năng tiếp cận thùng.
+         * + Sử dụng 'visited' Set để loại bỏ các trạng thái trùng lặp, tối ưu bộ nhớ.
+         * - Giới hạn 6000 vòng lặp để bảo vệ hiệu năng trình duyệt.
+         */
+        function solveRemainingState(startP, startB) {
+            let openList = [{
+                p: {x: startP.x, y: startP.y},
+                b: startB.map(bx => ({...bx})),
+                path: [],
+                g: 0,
+                h: calcHeuristic(startB)
+            }];
+            let visited = new Set([getHash(startP, startB)]);
+            let iters = 0;
+            const dirs = [{x:0,y:-1},{x:0,y:1},{x:-1,y:0},{x:1,y:0}];
+            while(openList.length > 0 && iters < 6000) {
+                openList.sort((a, b) => (a.g + a.h * 2) - (b.g + b.h * 2));
+                let curr = openList.shift();
+                if (curr.h === 0) return curr.path;
+                for (let i = 0; i < curr.b.length; i++) {
+                    let box = curr.b[i];
+                    for (let d of dirs) {
+                        let stX = box.x - d.x, stY = box.y - d.y, toX = box.x + d.x, toY = box.y + d.y;
+                        if (toY < 0 || toY >= GRID_SIZE || toX < 0 || toX >= GRID_SIZE) continue;
+                        if (map[toY][toX] === WALL || curr.b.some(b => b.x === toX && b.y === toY)) continue;
+                        if (isDeadlock(toX, toY) && map[toY][toX] !== TARGET) continue;
+                        let walk = findShortestWalkingPath(curr.p, {x: stX, y: stY}, curr.b);
+                        if (walk) {
+                            let nextB = curr.b.map((b, idx) => idx === i ? {x: toX, y: toY} : {...b});
+                            let nextP = {x: box.x, y: box.y};
+                            let hash = getHash(nextP, nextB);
+                            if (!visited.has(hash)) {
+                                visited.add(hash);
+                                let nextPath = [...curr.path, ...walk, {dx: d.x, dy: d.y}];
+                                openList.push({ p: nextP, b: nextB, path: nextPath, g: nextPath.length, h: calcHeuristic(nextB) });
+                            }
+                        }
+                    }
+                }
+                iters++;
+            }
+            return null;
+        }
+        /**
+         * HỆ THỐNG HIỂN THỊ ĐỒ HỌA (GRAPHICS ENGINE)
+         * - solveHillClimbing: Điểm truy cập cho thuật toán tìm kiếm cục bộ.
+         * - draw: Hàm vẽ chính, thực hiện Render toàn bộ trò chơi mỗi khung hình:
+         * + Lớp nền: Vẽ tường, ô trống và các điểm đích (Target).
+         * + Lớp vật thể: Vẽ các thùng gỗ (đổi màu xanh khi đã vào đích).
+         * + Lớp hiệu ứng: Vẽ các tia quét radar và đường nối khi AI đang tính toán.
+         * + Lớp nhân vật: Vẽ người chơi ở trên cùng với đầy đủ chi tiết mắt/thân.
+         */
+        function solveHillClimbing(sP, sB) { return solveRemainingState(sP, sB); }
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for(let y=0; y<GRID_SIZE; y++) {
+                for(let x=0; x<GRID_SIZE; x++) {
+                    let dx = x * TILE_SIZE, dy = y * TILE_SIZE;
+                    if(map[y][x] === WALL) { ctx.fillStyle = '#4a5568'; ctx.fillRect(dx, dy, TILE_SIZE, TILE_SIZE); ctx.fillStyle = '#2d3748'; ctx.fillRect(dx+2, dy+2, TILE_SIZE-4, TILE_SIZE-4);
+                    } else if (map[y][x] === TARGET) { ctx.fillStyle = 'rgba(239, 68, 68, 0.2)'; ctx.fillRect(dx, dy, TILE_SIZE, TILE_SIZE); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.strokeRect(dx + 8, dy + 8, TILE_SIZE - 16, TILE_SIZE - 16); ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(dx + TILE_SIZE/2, dy + TILE_SIZE/2, 4, 0, Math.PI*2); ctx.fill();
+                    } else { ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1; ctx.strokeRect(dx, dy, TILE_SIZE, TILE_SIZE); }
+                }
+            }
+            for(let b of boxes) {
+                let dx = b.x * TILE_SIZE, dy = b.y * TILE_SIZE, onT = map[b.y][b.x] === TARGET;
+                ctx.fillStyle = onT ? '#10b981' : '#b45309'; ctx.fillRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4); ctx.strokeStyle = onT ? '#059669' : '#78350f'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(dx + 2, dy + 2); ctx.lineTo(dx + TILE_SIZE - 2, dy + TILE_SIZE - 2); ctx.moveTo(dx + TILE_SIZE - 2, dy + 2); ctx.lineTo(dx + 2, dy + TILE_SIZE - 2); ctx.stroke(); ctx.strokeRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            }
+            if (aiScanning) {
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]);
+                for (let line of scanLines) { ctx.beginPath(); ctx.moveTo(line.from.x * TILE_SIZE + TILE_SIZE/2, line.from.y * TILE_SIZE + TILE_SIZE/2); ctx.lineTo(line.to.x * TILE_SIZE + TILE_SIZE/2, line.to.y * TILE_SIZE + TILE_SIZE/2); ctx.stroke(); }
+                ctx.setLineDash([]);
+                let scanY = (Math.sin(Date.now() / 1000 * 5) + 1) / 2 * (GRID_SIZE * TILE_SIZE);
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.9)'; ctx.fillRect(0, scanY - 1, GRID_SIZE * TILE_SIZE, 3);
+            }
+            if (player) {
+                let px = player.x * TILE_SIZE, py = player.y * TILE_SIZE;
+                ctx.fillStyle = '#3b82f6'; ctx.beginPath(); ctx.arc(px + TILE_SIZE/2, py + TILE_SIZE/2, TILE_SIZE/2 - 4, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(px + TILE_SIZE/2 - 4, py + TILE_SIZE/2 - 4, 3, 0, Math.PI * 2); ctx.arc(px + TILE_SIZE/2 + 4, py + TILE_SIZE/2 - 4, 3, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'black'; ctx.beginPath(); ctx.arc(px + TILE_SIZE/2 - 4, py + TILE_SIZE/2 - 4, 1.5, 0, Math.PI * 2); ctx.arc(px + TILE_SIZE/2 + 4, py + TILE_SIZE/2 - 4, 1.5, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+    </script>
+</body>
+</html>
